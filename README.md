@@ -53,8 +53,8 @@ Set `last_year` at the top of the script to analyse data up to that year only (`
 
 - 2017–2024年：日本語版Wikipedia「M-1グランプリ20XX」各記事．2025年：[お笑いナタリー](https://natalie.mu/owarai/award/m-1gp/2025)，[M-1グランプリ公式サイト](https://www.m-1gp.com/archive/2025/)．2026年：[QJWeb](https://qjweb.jp/news/170255/)．
   2017–2024: Japanese Wikipedia articles for each contest; 2025: Owarai Natalie and the official M-1 site; 2026: QJWeb.
-- 手作業で転記したデータです．各組の合計点が公表された合計点と一致することを確認しています（スクリプト内でも検算します）．審査員と点数の対応は出典の表の列順に従っています．
-  Transcribed by hand. Each act's total matches the published total (also checked in the script). Judge-score pairing follows the column order of the source tables.
+- 手作業で転記したデータです．各組の合計点が公表された合計点と一致することを，データ作成時に確認しています．審査員と点数の対応は出典の表の列順に従っています．
+  Transcribed by hand. Each act's total was checked against the published total when the data were compiled. Judge-score pairing follows the column order of the source tables.
 - 2017–2020年，2022–2024年の審査員別点数は，[M-1グランプリ公式サイト](https://www.m-1gp.com/archive/2017/)の各年アーカイブと全件照合して一致を確認しました（2021年は公式サイトの点数が画像のため未照合）．
   Judge-level scores for 2017–2020 and 2022–2024 were cross-checked against the official M-1 archive pages and match in full (2021 not checked, as the official scores are images).
 - 審査員は2023年まで7人，2024年から9人です．分析では1人あたりの平均点に直し，その年の平均との差を使います．
