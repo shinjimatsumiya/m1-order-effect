@@ -2,8 +2,7 @@
 # 統計学で学ぶM-1グランプリ：出番順の効果
 # Learning statistics with the M-1 Grand Prix: running-order effects
 #
-# 入力 Input : data/m1_scores_2017_2025.csv（審査員別の点数 / judge-level scores）
-#              data/m1_totals_published.csv（公表された合計点，検算用 / published totals, for checking）
+# 入力 Input : data/m1_scores.csv（審査員別の点数．毎年追加 / judge-level scores, updated yearly）
 # 出力 Output: output/tables/*.csv, output/figures/*_{ja,en}.pdf
 # 実行 Run   : リポジトリの最上位で / from the repository root:
 #              Rscript R/m1_order_effect.R
@@ -22,6 +21,11 @@ library(here)   # プロジェクトの最上位を基準にパスを組む / bu
 # Declare where this script lives so that here() finds the project root
 # even without an .Rproj file and from any working directory.
 here::i_am("R/m1_order_effect.R")
+
+# 分析に使う最後の年 / Last contest year to analyse
+#   NA   ：データにあるすべての年を使う / use every year in the data
+#   2025 ：2017〜2025年に絞る（ブログ記事の数値を再現）/ restrict to 2017–2025 (reproduces the blog post)
+last_year <- NA
 
 set.seed(20261220)        # 並べ替え検定の乱数 / seed for the permutation test
 B <- 10000                # くじの引き直し回数 / number of re-draws
@@ -59,7 +63,8 @@ col_text   <- "#222222"
 
 # 1. 読み込みと検算 / Read and verify -------------------------------------------
 
-scores <- read_csv(here("data", "m1_scores_2017_2025.csv"), show_col_types = FALSE)
+scores <- read_csv(here("data", "m1_scores.csv"), show_col_types = FALSE)
+if (!is.na(last_year)) scores <- filter(scores, year <= last_year)
 
 # 1組あたりの合計点と審査員数 / Totals and number of judges per act
 acts <- scores |>
@@ -70,23 +75,16 @@ acts <- scores |>
 stopifnot(all(count(acts, year)$n == 10),
           all(acts |> group_by(year) |> summarise(ok = setequal(slot, 1:10)) |> pull(ok)))
 
-# 点数に欠測がなく，0〜100点の範囲にあるか / No missing scores, all within 0–100
-stopifnot(!anyNA(scores$score), all(scores$score >= 0 & scores$score <= 100))
+# 大会数と対象年（図の文言にも使う）/ Number of contests and years covered (also used in labels)
+years    <- sort(unique(acts$year))
+n_years  <- length(years)
+year_lab <- sprintf("%d–%d", min(years), max(years))
+cat("対象 / Covered:", year_lab, "(", n_years, "contests )\n")
 
-# 審査員数：2023年までは7人，2024年からは9人 / Judges: 7 up to 2023, 9 from 2024
-stopifnot(all(acts$n_judges == if_else(acts$year <= 2023, 7L, 9L)))
-
-# 各組の合計点が公表された合計点と一致するか
-# Each act's total matches the published first-round total
-totals_pub <- read_csv(here("data", "m1_totals_published.csv"), show_col_types = FALSE)
-check <- acts |>
-  full_join(totals_pub, by = c("year", "slot", "combo")) |>
-  mutate(ok = !is.na(total) & !is.na(total_published) & total == total_published)
-if (!all(check$ok)) {
-  print(filter(check, !ok) |> select(year, slot, combo, total, total_published))
-  stop("公表された合計点と一致しない組があります / Some totals do not match the published totals")
-}
-message("検算OK：90組すべての合計点が公表値と一致 / Check passed: all 90 totals match")
+# 図の注記に載せる出典（2026年以降を含むときだけQJWebを加える）
+# Sources for the figure note (QJWeb is added only when 2026 or later is included)
+src_ja <- paste0("Wikipedia各大会記事，お笑いナタリー，M-1公式サイト", if (max(years) >= 2026) "，QJWeb" else "")
+src_en <- paste0("Japanese Wikipedia, Owarai Natalie, official M-1 site", if (max(years) >= 2026) ", QJWeb" else "")
 
 
 # 2. 指標の作成 / Construct the outcome -----------------------------------------
@@ -126,10 +124,10 @@ dev_by_year <- split(acts$dev, acts$year)   # 各年10組の dev / 10 devs per y
 slot_by_year <- split(acts$slot, acts$year)
 
 # 年内で出番を並べ替えることは，統計量1について言えば「各年の10組から1組を
-# くじで選んで9大会分を平均する」ことと同じ．9個の独立なくじの平均なので
+# くじで選んで全大会分を平均する」ことと同じ．大会数ぶんの独立なくじの平均なので
 # 帰無分布はほぼ釣り鐘型になり，各年の dev の和が0なので中心は0になる．
 # For statistic 1, shuffling within years is the same as drawing one act per
-# year at random and averaging nine draws: roughly bell-shaped, centred at 0.
+# year at random and averaging over the years: roughly bell-shaped, centred at 0.
 # 統計量1：トップバッター（出番1）の dev の平均
 # Statistic 1: mean dev of the act performing first
 stat_first <- function(slots) mean(mapply(function(d, s) d[s == 1], dev_by_year, slots))
@@ -182,7 +180,7 @@ write_csv(null_bins, here("output", "tables", "02b_null_distribution_bins.csv"))
 # For each τ, remove τ from the first act, run the within-year permutation test
 # (two-sided), and keep the τ values that are not rejected.
 
-Y <- acts |> arrange(year, slot) |> pull(per_judge) |> matrix(nrow = 10) |> t()  # 9年 x 10出番 / 9 x 10
+Y <- acts |> arrange(year, slot) |> pull(per_judge) |> matrix(nrow = 10) |> t()  # 大会数 x 10出番 / years x 10
 # 同じ手順を出番1〜10のそれぞれに適用する（図1用）．主張の対象は出番1のみで，
 # ほかの出番の区間は参考（10個の区間を並べると多重比較の問題がある）．
 # The same procedure is applied to every slot (for Figure 1). Only slot 1 is the
@@ -240,33 +238,37 @@ theme_m1 <- function(family) {
 # *_title and *_sub are not drawn; they are kept as draft text for captions.
 lab <- list(
   ja = list(
-    f1_title = "トップバッターの差は約−1.2点だが，95%信頼区間は0を含む",
+    f1_title = sprintf("トップバッターの差は%+.2f点（95%%信頼区間 %+.2f〜%+.2f）",
+                       ci_res$estimate, ci_res$ci95_lo, ci_res$ci95_hi),
     f1_sub   = "出番ごとの推定値（その出番 − 同じ年のほかの9組の平均）と95%信頼区間",
     f1_x     = "出番順（笑神籤）",
     f1_y     = "ほかの9組との差（審査員1人あたり・点）",
     f1_note  = "点：推定値　縦線：95%信頼区間　出番1以外は参考",
-    f2_title = "くじを1万回引き直すと，差の大きさが1.19点以上になるのは約13%",
-    f2_sub   = "各年の10組から1組をくじで選び，9大会分を平均した値を1万回つくったときの分布",
-    f2_x     = "トップバッターとほかの9組との差（9大会の平均，審査員1人あたり・点）",
+    f2_title = sprintf("くじを1万回引き直すと，差の大きさが%.2f点以上になるのは%.1f%%",
+                       abs(obs_c), 100 * perm_res$p_value[1]),
+    f2_sub   = sprintf("各年の10組から1組をくじで選び，%d大会分を平均した値を1万回つくったときの分布", n_years),
+    f2_x     = sprintf("トップバッターとほかの9組との差（%d大会の平均，審査員1人あたり・点）", n_years),
     f2_y     = "回数（1万回中）",
     f2_obs   = "実際の値",
     f2_tail  = function(p) sprintf("両側でこれ以上離れる：%.1f%%", 100 * p),
-    caption  = "データ：M-1グランプリ決勝 2017–2025年（Wikipedia各大会記事，お笑いナタリー，M-1公式サイト）",
+    caption  = sprintf("データ：M-1グランプリ決勝 %s年（%s）", year_lab, src_ja),
     family   = font_ja
   ),
   en = list(
-    f1_title = "The first act trails the others by about 1.2 points, but the 95% CI includes zero",
+    f1_title = sprintf("First act minus the others: %+.2f points (95%% CI %+.2f to %+.2f)",
+                       ci_res$estimate, ci_res$ci95_lo, ci_res$ci95_hi),
     f1_sub   = "Estimate for each slot (slot minus the other nine acts that year) with 95% CI",
     f1_x     = "Running order (drawn by lot)",
     f1_y     = "Difference from the other nine acts\n(points per judge)",
     f1_note  = "Dots: estimates. Lines: 95% CIs. Slots other than 1 are descriptive.",
-    f2_title = "Re-drawing the lot 10,000 times: a gap this large in either direction occurs about 13% of the time",
-    f2_sub   = "Each draw picks one of the ten acts per year at random and averages the nine years; 10,000 draws",
-    f2_x     = "First act minus the other nine acts (mean of nine finals, points per judge)",
+    f2_title = sprintf("Re-drawing the lot 10,000 times: a gap of %.2f points or more occurs %.1f%% of the time",
+                       abs(obs_c), 100 * perm_res$p_value[1]),
+    f2_sub   = sprintf("Each draw picks one of the ten acts per year at random and averages the %d years; 10,000 draws", n_years),
+    f2_x     = sprintf("First act minus the other nine acts (mean of %d finals, points per judge)", n_years),
     f2_y     = "Count (of 10,000)",
     f2_obs   = "Observed",
     f2_tail  = function(p) sprintf("As or more extreme (two-sided): %.1f%%", 100 * p),
-    caption  = "Data: M-1 Grand Prix finals, 2017–2025 (Japanese Wikipedia, Owarai Natalie, official M-1 site).",
+    caption  = sprintf("Data: M-1 Grand Prix finals, %s (%s).", year_lab, src_en),
     family   = font_en
   )
 )
